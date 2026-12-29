@@ -371,7 +371,7 @@ body{-webkit-touch-callout:none}
    <li><b>收集升級：</b>撿水晶升級，三選一強化。技能最多同時學 3 種，金色的稀有卡只會偶爾出現。</li>
    <li><b>命運骰子：</b>魔物偶爾掉落，擊破王也會給。升級時花 1 顆可重抽全部卡牌（電腦按 R）。</li>
    <li><b>小心危險：</b>1:00 起越來越難，2:00 出現魔眼，3:00 出現衝鋒獸。紅色區域要趕快離開，愛心可以補血。</li>
-   <li><b>最難的一分鐘：</b>4:00 中間王，7:00 最終王登場。看準預警閃避（紫色重彈連聖盾也擋不住），撐到 8:00 就勝利。</li>
+   <li><b>最難的一分鐘：</b>4:00 中間王，7:00 最終王登場。看準預警閃避（紫色重彈連聖盾也擋不住），撐到 8:00 或擊倒最終王就勝利。最終王登場時會恢復 30% 生命。</li>
   </ol>
   <div class="actions"><button id="howClose" class="btn primary">知道了</button></div>
  </div>
@@ -757,7 +757,7 @@ function vfx(kind,x,y,size){
 
 
 // ---- Skills, rare cards, reroll dice and final-boss mechanics ----
-const TUNE={spawn0:3.2,spawn1:14,hp1:6.5,dmg1:1.7,spd1:1.6,bossHp:68000,bossDmg:1.5,kDmg:1.25,gap1:1.0,gap2:.7,rare:.035,skill:1,heart:.015};
+const TUNE={spawn0:3.2,spawn1:14,hp1:6.5,dmg1:1.7,spd1:1.6,bossHp:68000,bossDmg:1.8,kDmg:1.25,gap1:.8,gap2:.55,rare:.035,skill:1,heart:.015};
 const CARDS={
  orbit:{name:'水晶飛刃・環繞',max:4,act:1,desc:l=>l?'飛刃 +1，傷害提升':'2 把水晶飛刃環繞身邊，切割魔物'},
  burn:{name:'烈焰領域・灼燒',max:4,act:1,desc:l=>l?'灼燒範圍與傷害提升':'身邊燃起火焰領域，持續灼燒魔物'},
@@ -926,7 +926,7 @@ function updateBoss(e,dt){
   if(e.timer<=0&&(d<380||e.timer<-2)){
    if(!e.order.length){e.order=BOSS_MOVES.map(m=>[Math.random(),m]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]);if(e.order[0]===e.move)e.order.push(e.order.shift());}
    e.move=e.order.shift();e.mode='warn';e.left=P2?2:1;e.n=0;
-   e.timer=e.move==='charge'?.9:.75;e.dx=dx/d;e.dy=dy/d;e.aim=aim;
+   e.timer=e.move==='charge'?.8:.65;e.dx=dx/d;e.dy=dy/d;e.aim=aim;
    if(e.move==='charge')e.clen=clamp(d+90,200,420);
   }
  }else if(e.mode==='warn'){
@@ -959,12 +959,12 @@ function updateBoss(e,dt){
     else{const cx=p.x,cy=p.y,base=e.n===1?0:Math.PI/4;zone(cx,cy,70,1.2);
      for(let k=0;k<4;k++){const a=base+k*Math.PI/2;for(let j=1;j<=4;j++)zone(cx+Math.cos(a)*j*85,cy+Math.sin(a)*j*85,62,1.2);}}
    }else if(e.move==='ring'){
-    const n=P2?30:26;e.aim+=e.n%2?.45:-.2;
+    const n=P2?34:30;e.aim+=e.n%2?.45:-.2;
     for(let i=0;i<n;i++){const a=i*TAU/n,diff=Math.abs(Math.atan2(Math.sin(a-e.aim),Math.cos(a-e.aim)));if(diff>.38)bossShot(e,a,165,18,e.n%2===1?1:0);}
    }else if(e.move==='fan'){
     const n=P2?7:5;for(let i=0;i<n;i++)bossShot(e,aim+(i-(n-1)/2)*.2+(e.n%2?0:.1),210,18,P2?1:0);
    }else if(e.move==='spiral'){
-    const arms=P2?4:3;for(let i=0;i<arms;i++)bossShot(e,e.aim+e.n*.21+i*TAU/arms,150);
+    const arms=P2?5:4;for(let i=0;i<arms;i++)bossShot(e,e.aim+e.n*.21+i*TAU/arms,150);
    }
   }
   if(e.timer<=0){e.mode='walk';e.timer=P2?TUNE.gap2:TUNE.gap1;}
@@ -1002,6 +1002,11 @@ function bossIntro(){
  for(const o of g.orbs)o.magnet=true;
  const {w,h}=view(),b=spawnEnemy('boss',{x:g.p.x+(w>h?w*.36:0),y:g.p.y+(w>h?0:-h*.3)});
  b.hp=b.maxHp=Math.round(TUNE.bossHp*(g.hero==='knight'?1.6:1));
+ // Give the player a fighting chance in the hardest minute.
+ const p=g.p,heal=Math.min(p.maxHp-p.hp,p.maxHp*.3);
+ p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.3);
+ burst(p.x,p.y,'#9af18c',16);addFx({x:p.x,y:p.y,r:90,c:'150,240,140',life:.8});Sound.play('heal');
+ g.bossHeal=Math.round(heal);
 }
 
 function hash(x,y){let h=Math.imul(x,374761393)+Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0;}
@@ -1132,7 +1137,8 @@ function difficulty(t=g.time){
  if(t<60){const a=t/60;return {spawn:1.8+(TUNE.spawn0-1.8)*a,speed:1,hp:1,damage:.5};}
  const u=clamp((t-60)/(BOSS_TIME-60),0,1);
  const s=TUNE.spawn0+(TUNE.spawn1-TUNE.spawn0)*u;
- return {spawn:t>=BOSS_TIME?0:s,speed:1+(TUNE.spd1-1)*Math.pow(u,.8),hp:1+(TUNE.hp1-1)*Math.pow(u,1.3),damage:.5+(TUNE.dmg1-.5)*Math.pow(u,.85)};
+ const ease=t>360?clamp((t-360)/60,0,1):0;
+ return {spawn:t>=BOSS_TIME?0:s*(1-.08*ease),speed:1+(TUNE.spd1-1)*Math.pow(u,.8),hp:(1+(TUNE.hp1-1)*Math.pow(u,1.3))*(1-.06*ease),damage:(.5+(TUNE.dmg1-.5)*Math.pow(u,.85))*(1-.08*ease)};
 }
 function pickType(t){
  const r=Math.random(),in1=(at,max,span=90)=>max*clamp((t-at)/span,0,1);
@@ -1202,7 +1208,8 @@ function damageEnemy(e,amount,quiet){
    g.p.hp=Math.min(g.p.maxHp,g.p.hp+g.p.maxHp*.35);
    g.hostile.length=0;
    for(const o of g.orbs)o.magnet=true;
-   notice(e.type==='mini'?'擊破爆炎巨彈！恢復生命並獲得 2 顆骰子':'擊破巨角魔獸！持續守護艾歐澤亞',3);
+   notice(e.type==='mini'?'擊破爆炎巨彈！恢復生命並獲得 2 顆骰子':'擊破巨角魔獸！',3);
+   if(e.type==='boss'){g.bossDefeated=true;g.winDelay=1.6;g.p.inv=Math.max(g.p.inv,2);}
   }
  }
 }
@@ -1214,7 +1221,7 @@ function hurtPlayer(amount){
  p.hp=Math.max(0,p.hp-amount);p.inv=.85;g.hurt=.3;Sound.play('hurt');
  burst(p.x,p.y,'#ff8585',7);
  if(p.hp<=0&&lvl('revive')&&!p.revived){p.revived=true;p.hp=p.maxHp*.7;p.inv=2.5;g.hostile.length=0;g.zones=[];knock(p.x,p.y,300,150);addFx({x:p.x,y:p.y,r:300,c:'255,190,80',life:.8,fill:1});notice('不死鳥之羽！你浴火重生了',3);Sound.play('level');return;}
- if(p.hp<=0)finish(false);
+ if(p.hp<=0&&!g.bossDefeated)finish(false);
 }
 function segmentHit(ax,ay,bx,by,e,extra=0){
  const dx=bx-ax,dy=by-ay,ll=dx*dx+dy*dy;
@@ -1245,7 +1252,7 @@ function fire(){
   if(g.bullets.length>=MAX_BULLETS)break;
   const t=targets[i%targets.length];
   let a=Math.atan2(t.y-p.y,t.x-p.x);
-  if(i>=targets.length){const k=Math.ceil(i/targets.length);a+=(k%2?1:-1)*Math.ceil(k/2)*.13;}
+  if(i>=targets.length){const k=Math.ceil(i/targets.length);a+=(k%2?1:-1)*Math.ceil(k/2)*(g.hero==='bard'&&t.type==='boss'?.06:.13);}
   const speed=g.hero==='bard'?650:450;
   g.bullets.push({x:p.x,y:p.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:Math.max(1.5,range/speed+.3),damage:base.damage*p.damage,type:g.hero,a});
  }
@@ -1259,7 +1266,14 @@ function chain(e,b){
  for(let i=0;i<2;i++){
   let next=null,bd=230*230;
   for(const o of g.enemies){if(o.dead||hit.has(o.id))continue;const d=dist2(from,o);if(d<bd){bd=d;next=o;}}
-  if(!next)break;
+  if(!next){
+   // Duel with the final boss: unused chain jumps arc back into the boss.
+   const boss=g.enemies.find(o=>!o.dead&&o.type==='boss');
+   if(!boss)break;
+   g.effects.push({x1:from.x,y1:from.y,x2:boss.x,y2:boss.y,life:.18});
+   from={x:boss.x,y:boss.y};damageEnemy(boss,critHit(b.damage*.62));
+   continue;
+  }
   g.effects.push({x1:from.x,y1:from.y,x2:next.x,y2:next.y,life:.18});
   hit.add(next.id);from={x:next.x,y:next.y};damageEnemy(next,critHit(b.damage*.68));
  }
@@ -1324,7 +1338,7 @@ function upgradePool(){
  });
 }
 function checkLevel(){
- if(state!=='playing'||g.xp<g.need)return;
+ if(state!=='playing'||g.xp<g.need||g.bossDefeated)return;
  g.xp-=g.need;g.level++;g.need=xpNeeded(g.level);
  state='upgrade';clearInput();
  g.choices=rollCards();
@@ -1377,7 +1391,8 @@ function update(dt){
  if(state!=='playing')return;
  const p=g.p;
  g.time=Math.min(DURATION,g.time+dt);
- if(g.time>=DURATION){finish(true);return;}
+ if(g.bossDefeated){g.winDelay-=dt;p.inv=Math.max(p.inv,1);if(g.winDelay<=0){finish(true);return;}}
+ else if(g.time>=DURATION){finish(true);return;}
  p.inv=Math.max(0,p.inv-dt);g.hurt=Math.max(0,g.hurt-dt);g.banner=Math.max(0,g.banner-dt);
  let mx=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
  let my=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);
@@ -1397,7 +1412,7 @@ function update(dt){
   g.chargers=true;notice('衝鋒獠牙獸出現！離開紅色警示區域',3);
  }
  if(!g.boss&&g.time>=BOSS_TIME){
-  g.boss=true;bossIntro();notice('最終決戰！巨角魔獸降臨・撐到 08:00',3.5);
+  g.boss=true;bossIntro();notice('最終決戰！巨角魔獸降臨'+(g.bossHeal>0?'・恢復 '+g.bossHeal+' 生命':''),3.5);
  }
  const df=difficulty();
  g.spawn+=df.spawn*dt;
@@ -1475,7 +1490,7 @@ function update(dt){
   if(hit){
    if(b.type==='mage'){chain(hit,b);b.life=0;}
    else{
-    damageEnemy(hit,critHit(b.damage));
+    damageEnemy(hit,critHit(b.type==='bard'&&hit.type==='boss'?b.damage*1.1:b.damage));
     if(!b.pierced){b.pierced=true;b.ignore=hit.id;}
     else b.life=0;
    }
@@ -1524,8 +1539,12 @@ function togglePause(){
  }else if(state==='paused'){state='playing';clearInput();show(null);}
  $('hint').hidden=state!=='playing'||!g||g.time>6;
 }
+function won(r){return r.win===true||(r.win===undefined&&r.time>=DURATION);}
 function compare(a,b){
- const at=Math.floor(a.time+.00001),bt=Math.floor(b.time+.00001);
+ // Victories outrank defeats; every victory counts as a full 8:00, then kills decide.
+ const aw=won(a),bw=won(b);
+ if(aw!==bw)return aw?1:-1;
+ const at=aw?DURATION:Math.floor(a.time+.00001),bt=bw?DURATION:Math.floor(b.time+.00001);
  return at!==bt?at-bt:a.kills-b.kills;
 }
 function finish(win){
@@ -1539,7 +1558,7 @@ function finish(win){
  Sound.play(win?'victory':'defeat');
  $('endTitle').textContent=win?'勝利！艾歐澤亞恢復和平':'冒險結束';
  $('endEyebrow').textContent=win?'水晶再次閃耀':'下次冒險再接再厲';
- $('endSub').textContent=win?'你成功存活了 8 分鐘，完成這次冒險！':'你被魔物擊倒了。整裝後再出發吧！';
+ $('endSub').textContent=win?(g.bossDefeated?'你擊倒了最終王，完成這次冒險！':'你成功存活了 8 分鐘，完成這次冒險！'):'你被魔物擊倒了。整裝後再出發吧！';
  $('endTime').textContent=fmt(g.time);$('endKills').textContent=String(g.kills);$('endHero').textContent=HEROES[g.hero].name;
  $('record').replaceChildren();
  if(isNew){const n=document.createElement('div');n.className='newrecord';n.textContent='新紀錄！';$('record').appendChild(n);}
